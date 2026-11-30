@@ -27,13 +27,9 @@ export default function HeroGate({ onEnter }: HeroGateProps) {
   const { user, signInAsDemoUser } = useAuth();
 
   return (
-    <div className="w-full min-h-screen relative overflow-hidden flex flex-col justify-between bg-zinc-950 text-white">
-      {/* ─── Ambient Glow Gradients ─── */}
-      <div className="absolute top-[-10%] left-[-5%] w-[500px] h-[500px] bg-emerald-500/10 rounded-full blur-[140px] -z-20 pointer-events-none" />
-      <div className="absolute bottom-[10%] right-[-10%] w-[550px] h-[550px] bg-emerald-500/5 rounded-full blur-[150px] -z-20 pointer-events-none" />
-
-      {/* Grid mesh */}
-      <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(255,255,255,0.03)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.03)_1px,transparent_1px)] bg-[size:4rem_4rem] -z-10 [mask-image:radial-gradient(ellipse_60%_50%_at_50%_50%,#000_70%,transparent_100%)]" />
+    <div className="w-full min-h-screen relative overflow-hidden flex flex-col justify-between bg-[#0a0b0d] text-white">
+      {/* Subtle technical grid mesh */}
+      <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:3.5rem_3.5rem] -z-10 [mask-image:radial-gradient(ellipse_70%_60%_at_50%_50%,#000_60%,transparent_100%)]" />
 
       {/* ─── 1. Navigation Header ─── */}
       <header className="w-full border-b border-white/10 bg-zinc-950/80 backdrop-blur-xl relative z-20">

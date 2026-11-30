@@ -21,15 +21,11 @@ export default function EarthBackground() {
           title="Aether Earth Background"
           className="w-full h-full border-none select-none"
           style={{
-            opacity: 0.35,
-            filter: 'hue-rotate(130deg) brightness(0.78) saturate(1.1)',
+            opacity: 0.28,
+            filter: 'grayscale(0.4) brightness(0.7) contrast(1.1)',
           }}
         />
       </div>
-
-      {/* Subtle depth blur blobs */}
-      <div className="absolute top-[15%] left-[5%] w-[400px] h-[400px] rounded-full bg-[var(--fern)]/8 blur-[140px] -z-10 pointer-events-none" />
-      <div className="absolute bottom-[15%] right-[5%] w-[450px] h-[450px] rounded-full bg-[var(--pine-teal)]/8 blur-[160px] -z-10 pointer-events-none" />
     </div>
   );
 }

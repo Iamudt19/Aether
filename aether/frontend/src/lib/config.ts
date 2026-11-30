@@ -1,9 +1,9 @@
 import { getDefaultConfig } from '@rainbow-me/rainbowkit';
 import { polygonAmoy, hardhat, sepolia } from 'wagmi/chains';
+import { http, fallback } from 'viem';
 
 // Suppress Reown API errors during build and runtime
 if (typeof globalThis !== 'undefined') {
-  // Suppress console errors
   const originalError = console.error;
   const originalWarn = console.warn;
   
@@ -40,7 +40,6 @@ if (typeof globalThis !== 'undefined') {
     globalThis.fetch = function(...args: any[]) {
       const url = args[0]?.toString?.() || '';
       if (url.includes('api.web3modal.org')) {
-        // Return an empty response instead of making the request during build
         if (typeof window === 'undefined') {
           return Promise.resolve(new Response('{}', { status: 200 }));
         }
@@ -59,6 +58,15 @@ export const config = getDefaultConfig({
   appName: 'Aether Carbon',
   projectId: process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID || '8259c77e3fb2bc61e1b8b8eb30090858',
   chains: [sepolia, hardhat, polygonAmoy],
+  transports: {
+    [sepolia.id]: fallback([
+      http('https://ethereum-sepolia-rpc.publicnode.com'),
+      http('https://rpc.sepolia.org'),
+      http('https://1rpc.io/sepolia'),
+      http('https://sepolia.gateway.tenderly.co'),
+      http(),
+    ]),
+  },
   ssr: true,
 });
 

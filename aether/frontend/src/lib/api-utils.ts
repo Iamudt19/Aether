@@ -23,36 +23,60 @@ export function getAISigner(): ethers.Wallet {
 export function isTree(plantName: string, commonNames: string[] = [], taxonomy: any = {}): boolean {
   const name = plantName.toLowerCase();
   
-  // 1. List of known tree genera (scientific name starts with these or taxonomy genus matches)
+  // Non-tree generic exclusions
+  const nonTreeExclusions = [
+    "grass", "weed", "lawn", "moss", "fungus", "mushroom", "fern", "algae",
+    "succulent", "cactus", "indoor plant", "houseplant", "flower", "rose", "tulip",
+    "herb", "vegetable", "tomato", "potato", "lettuce", "onion"
+  ];
+  if (nonTreeExclusions.some(kw => name.includes(kw))) {
+    return false;
+  }
+
+  // 1. Comprehensive list of known tree genera
   const treeGenera = [
     "ficus", "mangifera", "azadirachta", "moringa", "cocos", "phoenix", "quercus", "acer", "pinus",
     "betula", "fraxinus", "ulmus", "salix", "populus", "eucalyptus", "cedrus", "picea", "abies",
     "cupressus", "sequoia", "prunus", "malus", "citrus", "olea", "platanus", "acacia", "adansonia",
     "bambusa", "castanea", "fagus", "tilia", "juglans", "carya", "pyrus", "swietenia", "cedrela",
     "tectona", "dalbergia", "shorea", "pterocarpus", "santol", "alstonia", "jacaranda", "delonix",
-    "albizia", "cassia", "erythrina", "bauhinia", "peltophorum", "spathodea", "tabebuia"
+    "albizia", "cassia", "erythrina", "bauhinia", "peltophorum", "spathodea", "tabebuia", "taxus",
+    "thuja", "tsuga", "chamaecyparis", "larix", "pseudotsuga", "corylus", "carpinus", "sorbus",
+    "crataegus", "ilex", "arbutus", "celtis", "syzygium", "terminalia", "artocarpus", "tamarindus",
+    "cinchona", "hevea", "cinnamomum", "lagerstroemia", "melia", "mimusops", "polyalthia", "pterocarya"
   ];
   
   const genus = taxonomy?.genus?.toLowerCase() || name.split(" ")[0];
   if (treeGenera.includes(genus)) {
     return true;
   }
+
+  // 2. Recognized tree botanical families
+  const treeFamilies = [
+    "pinaceae", "cupressaceae", "fagaceae", "betulaceae", "salicaceae", "oleaceae",
+    "rosaceae", "lauraceae", "meliaceae", "dipterocarpaceae", "moraceae", "arecaceae",
+    "combretaceae", "myrtaceae", "anacardiaceae", "bignoniaceae", "fabaceae", "rutaceae",
+    "sapindaceae", "malvaceae", "araucariaceae", "taxaceae"
+  ];
+  const family = taxonomy?.family?.toLowerCase();
+  if (family && treeFamilies.includes(family)) {
+    return true;
+  }
   
-  // 2. Keywords in common names or scientific name that identify trees
+  // 3. Keywords in scientific name or common names that identify trees
   const treeKeywords = [
     "tree", "palm", "pine", "oak", "maple", "birch", "willow", "cypress", "spruce", "fir", "cedar",
     "redwood", "fig", "neem", "moringa", "mango", "bamboo", "ash", "elm", "beech", "walnut", "chestnut",
     "poplar", "eucalyptus", "baobab", "larch", "hemlock", "juniper", "yew", "alder", "magnolia", "cherry",
     "peach", "plum", "apple", "pear", "orange", "lemon", "lime", "avocado", "olive", "jacaranda",
-    "banyan", "gulmohar", "mahogany", "teak", "rosewood", "sal tree", "peepal", "sacred fig"
+    "banyan", "gulmohar", "mahogany", "teak", "rosewood", "sal tree", "peepal", "sacred fig", "deodar",
+    "tamarind", "rubber tree", "ashoka", "sheesham", "jamun"
   ];
   
-  // Check scientific name
   if (treeKeywords.some(keyword => name.includes(keyword))) {
     return true;
   }
   
-  // Check common names
   if (commonNames.some(cn => {
     const cnLower = cn.toLowerCase();
     return treeKeywords.some(keyword => cnLower.includes(keyword));
@@ -68,12 +92,15 @@ export async function identifyPlant(base64Image: string) {
   const PLANT_ID_API_KEY = process.env.PLANT_ID_API_KEY;
   if (!PLANT_ID_API_KEY) throw new Error("Missing Plant.id API key");
   const base64Data = base64Image.replace(/^data:image\/\w+;base64,/, "");
+  
+  console.log(`[Plant.id Request]: Initiating botanical identification (${(base64Data.length / 1024).toFixed(1)} KB payload)...`);
+  
   const res = await axios.post(
     "https://api.plant.id/v2/identify",
     {
       images: [base64Data],
       modifiers: ["similar_images"],
-      plant_details: ["common_names", "taxonomy"],
+      plant_details: ["common_names", "taxonomy", "wiki_description"],
     },
     {
       headers: { "Api-Key": PLANT_ID_API_KEY },
@@ -81,6 +108,20 @@ export async function identifyPlant(base64Image: string) {
     }
   );
   const data = res.data;
+  
+  // Detailed Telemetry Logging of Raw Model Output
+  console.log("[Plant.id Raw Model Output]:", JSON.stringify({
+    is_plant: data.is_plant,
+    is_plant_probability: data.is_plant_probability,
+    suggestions_count: data.suggestions?.length || 0,
+    top_suggestions: data.suggestions?.slice(0, 3).map((s: any) => ({
+      plant_name: s.plant_name,
+      probability: s.probability,
+      common_names: s.plant_details?.common_names,
+      taxonomy: s.plant_details?.taxonomy,
+    })),
+  }, null, 2));
+
   const isPlant = data.is_plant !== undefined ? data.is_plant : true;
   const isPlantProbability =
     data.is_plant_probability !== undefined
@@ -99,14 +140,21 @@ export async function identifyPlant(base64Image: string) {
       probability: isValidPlant ? (top.probability || 0) : 0.0,
       common_names: top.plant_details?.common_names || [],
       taxonomy: top.plant_details?.taxonomy || {},
+      all_suggestions: data.suggestions.slice(0, 3),
     };
   }
-  return { is_plant: isPlant, is_plant_probability: isPlantProbability, species: "Unknown", probability: 0, common_names: [], taxonomy: {} };
+  return { 
+    is_plant: isPlant, 
+    is_plant_probability: isPlantProbability, 
+    species: "Unknown", 
+    probability: 0, 
+    common_names: [], 
+    taxonomy: {},
+    all_suggestions: [] 
+  };
 }
 
-// Google Vision removed: detectImageLabels function deleted.
-
-// ─── Pinata ───────────────────────────────────────────────────────────────────
+// ─── Pinata IPFS ─────────────────────────────────────────────────────────────
 export async function uploadImageToPinata(base64Image: string): Promise<string> {
   const PINATA_JWT = process.env.PINATA_JWT;
   if (!PINATA_JWT) return "ipfs://QmMockImagePlaceholder";

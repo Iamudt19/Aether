@@ -60,6 +60,18 @@ html, body {
   border-radius: 1rem;
   width: 100% !important;
   max-width: 100% !important;
+  height: 100% !important;
+  min-height: 240px;
+  z-index: 1;
+}
+
+.leaflet-pane {
+  z-index: 10 !important;
+}
+
+.leaflet-top,
+.leaflet-bottom {
+  z-index: 20 !important;
 }
 
 .leaflet-control-zoom a {
