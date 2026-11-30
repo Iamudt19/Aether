@@ -5,15 +5,16 @@ import {
   uploadImageToPinata,
   uploadMetadataToPinata,
   supabaseAdmin,
+  isTree,
+  type PlantTaxonomy,
 } from "@/lib/api-utils";
 import abi from "@/lib/abi.json";
 import { contractAddress } from "@/lib/constants";
 
 function getGrowthAllocation(score: number) {
-  if (score >= 0.98) return 15;
-  if (score >= 0.97) return 12;
-  if (score >= 0.96) return 10;
-  if (score >= 0.95) return 7;
+  if (score >= 0.90) return 15;
+  if (score >= 0.82) return 10;
+  if (score >= 0.75) return 7;
   return null;
 }
 
@@ -47,8 +48,10 @@ export async function POST(req: NextRequest) {
     let plantResult = {
       is_plant: true,
       is_plant_probability: 0.9,
-      species: listing.species,
+      species: listing.species as string,
       probability: 0.9,
+      common_names: [] as string[],
+      taxonomy: {} as PlantTaxonomy,
       api_failed: false,
     };
 
@@ -72,9 +75,21 @@ export async function POST(req: NextRequest) {
     const verificationScore = (taxonomyProb * 0.7) + (isPlantProb * 0.3);
     const growthCredits = getGrowthAllocation(verificationScore);
 
-    if (!plantResult.is_plant || isPlantProb < 0.95 || taxonomyProb < 0.95 || verificationScore < 0.95 || !growthCredits) {
+    if (!plantResult.is_plant || isPlantProb < 0.75) {
       return NextResponse.json({
-        error: "Object identified in photo is not a verified plant. Please upload a clear photo of your tree.",
+        error: "Non-botanical object detected. Please upload a clear photograph of your tree.",
+      }, { status: 400 });
+    }
+
+    if (!isTree(plantResult.species, plantResult.common_names, plantResult.taxonomy)) {
+      return NextResponse.json({
+        error: `Identified "${plantResult.species}", which is not a recognized arboreal tree species.`,
+      }, { status: 400 });
+    }
+
+    if (verificationScore < 0.75 || !growthCredits) {
+      return NextResponse.json({
+        error: `Confidence (${(verificationScore * 100).toFixed(1)}%) is below the required 75% threshold. Please upload a clearer photo.`,
       }, { status: 400 });
     }
 
@@ -152,8 +167,9 @@ export async function POST(req: NextRequest) {
       newImageIPFS,
       txHash: tx.hash,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Error in /api/listings/grow:", err);
-    return NextResponse.json({ error: err.message || "Internal server error" }, { status: 500 });
+    const message = err instanceof Error ? err.message : "Internal server error";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

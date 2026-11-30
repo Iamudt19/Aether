@@ -19,9 +19,10 @@ export const signInWithGoogle = async () => {
     });
     if (error) throw error;
     return {};
-  } catch (error: any) {
-    console.error('Google Sign-In failed:', error?.message || error);
-    return { error: error?.message || 'Google Sign-In failed' };
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : String(error);
+    console.error('Google Sign-In failed:', msg);
+    return { error: msg || 'Google Sign-In failed' };
   }
 };
 
@@ -29,7 +30,8 @@ export const signOut = async () => {
   try {
     const { error } = await supabase.auth.signOut();
     if (error) throw error;
-  } catch (error: any) {
-    console.error('Sign-Out failed:', error?.message || error);
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : String(error);
+    console.error('Sign-Out failed:', msg);
   }
 };

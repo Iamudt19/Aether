@@ -2,12 +2,12 @@
 
 import React, { useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { LogIn, LogOut, User, Loader2, Sparkles, ChevronDown } from 'lucide-react';
+import { LogIn, LogOut, User, Loader2, ChevronDown } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import Link from 'next/link';
 
 export default function UserAuthButton() {
-  const { user, loading, signOut, signInWithGoogle, signInAsDemoUser } = useAuth();
+  const { user, loading, signOut } = useAuth();
   const [dropdownOpen, setDropdownOpen] = useState(false);
 
   if (loading) {

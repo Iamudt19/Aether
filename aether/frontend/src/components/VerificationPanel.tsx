@@ -11,15 +11,32 @@ import {
   XCircle, 
   AlertTriangle, 
   Sparkles, 
-  MapPin, 
   Cpu, 
-  Layers, 
-  CheckCircle2, 
-  FileText 
+  CheckCircle2 
 } from 'lucide-react';
 import { contractAddress } from '../lib/config';
 import abi from '../lib/abi.json';
 import { motion, AnimatePresence } from 'framer-motion';
+
+interface VerificationResult {
+  success?: boolean;
+  rejected?: boolean;
+  errorType?: string;
+  species: string;
+  scientificName?: string;
+  commonName?: string;
+  family?: string;
+  genus?: string;
+  probability: number;
+  verification_score?: number;
+  allocationBand?: string;
+  credits: number;
+  imageIPFSHash: string;
+  tokenURI: string;
+  signature: string;
+  signerAddress?: string;
+  message?: string;
+}
 
 interface VerificationPanelProps {
   lat: number | null;
@@ -32,7 +49,7 @@ export default function VerificationPanel({ lat, lng, imageBase64, onSuccess }: 
   const { address } = useAccount();
 
   const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<any>(null);
+  const [result, setResult] = useState<VerificationResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const { writeContract, data: hash, isPending: isMinting } = useWriteContract();
@@ -40,8 +57,8 @@ export default function VerificationPanel({ lat, lng, imageBase64, onSuccess }: 
     hash,
   });
 
-  const handleVerify = async () => {
-    if (!lat || !lng || !address || !imageBase64) return;
+  const handleVerify = React.useCallback(async () => {
+    if (lat === null || lng === null || !address || !imageBase64) return;
     setLoading(true);
     setError(null);
     setResult(null);
@@ -100,12 +117,12 @@ export default function VerificationPanel({ lat, lng, imageBase64, onSuccess }: 
       }
 
       setResult(data);
-    } catch (err: any) {
-      setError(err.message || 'Verification failed. Please retry.');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Verification failed. Please retry.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [lat, lng, address, imageBase64]);
 
   const handleMint = () => {
     if (!result) return;
@@ -158,12 +175,23 @@ export default function VerificationPanel({ lat, lng, imageBase64, onSuccess }: 
     }
   }, [isMintSuccess, hash, result, address, onSuccess]);
 
-  // Trigger verify automatically when props exist
+  const lastAutoVerifiedRef = React.useRef<string | null>(null);
+
+  // Trigger verify automatically when a new image + coords + wallet are ready
   React.useEffect(() => {
-    if (imageBase64 && lat && lng && address && !result && !loading && !error) {
+    if (
+      imageBase64 &&
+      lat !== null &&
+      lng !== null &&
+      address &&
+      lastAutoVerifiedRef.current !== imageBase64
+    ) {
+      lastAutoVerifiedRef.current = imageBase64;
       handleVerify();
+    } else if (!imageBase64) {
+      lastAutoVerifiedRef.current = null;
     }
-  }, [imageBase64, lat, lng, address]);
+  }, [imageBase64, lat, lng, address, handleVerify]);
 
   // State A: Wallet Not Connected
   if (!address) {

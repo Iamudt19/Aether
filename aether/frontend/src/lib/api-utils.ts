@@ -20,7 +20,22 @@ export function getAISigner(): ethers.Wallet {
   return _aiSigner;
 }
 
-export function isTree(plantName: string, commonNames: string[] = [], taxonomy: any = {}): boolean {
+export interface PlantTaxonomy {
+  kingdom?: string;
+  phylum?: string;
+  class?: string;
+  order?: string;
+  family?: string;
+  genus?: string;
+}
+
+export function getErrorMessage(err: unknown, fallback = "Unknown error"): string {
+  if (err instanceof Error) return err.message;
+  if (typeof err === "string") return err;
+  return fallback;
+}
+
+export function isTree(plantName: string, commonNames: string[] = [], taxonomy: PlantTaxonomy = {}): boolean {
   const name = plantName.toLowerCase();
   
   // Non-tree generic exclusions
@@ -114,7 +129,11 @@ export async function identifyPlant(base64Image: string) {
     is_plant: data.is_plant,
     is_plant_probability: data.is_plant_probability,
     suggestions_count: data.suggestions?.length || 0,
-    top_suggestions: data.suggestions?.slice(0, 3).map((s: any) => ({
+    top_suggestions: data.suggestions?.slice(0, 3).map((s: {
+      plant_name?: string;
+      probability?: number;
+      plant_details?: { common_names?: string[]; taxonomy?: PlantTaxonomy };
+    }) => ({
       plant_name: s.plant_name,
       probability: s.probability,
       common_names: s.plant_details?.common_names,

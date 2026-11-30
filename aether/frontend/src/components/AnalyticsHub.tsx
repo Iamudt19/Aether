@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
-import { BarChart3, TreePine, Activity, Loader2, Sparkles } from 'lucide-react';
+import { BarChart3, TreePine, Activity, Loader2 } from 'lucide-react';
 import { useReadContract } from 'wagmi';
 import { contractAddress } from '@/lib/config';
 import abi from '@/lib/abi.json';
@@ -52,11 +52,11 @@ export default function AnalyticsHub() {
         const json = await res.json();
 
         if (json.success && json.listings && json.listings.length > 0) {
-          const listings = json.listings;
+          const listings = json.listings as { species?: string; credits?: number; created_at?: string }[];
 
           const speciesMap: Record<string, number> = {};
           let total = 0;
-          listings.forEach((l: any) => {
+          listings.forEach((l) => {
             const raw = l.species?.split('(')[0]?.trim() || 'Other';
             speciesMap[raw] = (speciesMap[raw] || 0) + (l.credits || 0);
             total += l.credits || 0;
@@ -74,7 +74,7 @@ export default function AnalyticsHub() {
 
           const monthMap: Record<string, number> = {};
           const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-          listings.forEach((l: any) => {
+          listings.forEach((l) => {
             const d = new Date(l.created_at || Date.now());
             const label = months[d.getMonth()];
             monthMap[label] = (monthMap[label] || 0) + (l.credits || 0);

@@ -1,10 +1,9 @@
 'use client';
 
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect, useCallback } from 'react';
 import EXIF from 'exif-js';
 import dynamic from 'next/dynamic';
 import { 
-  Camera, 
   Upload, 
   MapPin, 
   X, 
@@ -13,10 +12,8 @@ import {
   Circle, 
   ShieldCheck, 
   Sparkles, 
-  Compass, 
   AlertCircle,
-  FileCheck2,
-  RefreshCw
+  FileCheck2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -30,12 +27,12 @@ interface CaptureProofProps {
 function extractEXIFGPS(file: File): Promise<{ lat: number; lng: number } | null> {
   return new Promise((resolve) => {
     try {
-      EXIF.getData(file as any, function (this: any) {
+      EXIF.getData(file as unknown as string, function (this: Record<string, unknown>) {
         try {
-          const lat = EXIF.getTag(this, 'GPSLatitude');
-          const latRef = EXIF.getTag(this, 'GPSLatitudeRef') || 'N';
-          const lng = EXIF.getTag(this, 'GPSLongitude');
-          const lngRef = EXIF.getTag(this, 'GPSLongitudeRef') || 'E';
+          const lat = EXIF.getTag(this, 'GPSLatitude') as number[] | undefined;
+          const latRef = (EXIF.getTag(this, 'GPSLatitudeRef') as string | undefined) || 'N';
+          const lng = EXIF.getTag(this, 'GPSLongitude') as number[] | undefined;
+          const lngRef = (EXIF.getTag(this, 'GPSLongitudeRef') as string | undefined) || 'E';
 
           if (lat && lng && Array.isArray(lat) && Array.isArray(lng) && lat.length >= 3 && lng.length >= 3) {
             // Convert Degrees, Minutes, Seconds to Decimal Coordinates
@@ -70,7 +67,7 @@ export default function CaptureProof({ onCapture }: CaptureProofProps) {
   const [location, setLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [hasExifGPS, setHasExifGPS] = useState<boolean | null>(null);
   const [showManualPicker, setShowManualPicker] = useState(false);
-  const [loadingLoc, setLoadingLoc] = useState(false);
+  const [loadingLoc, setLoadingLoc] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Live Camera state
@@ -82,18 +79,16 @@ export default function CaptureProof({ onCapture }: CaptureProofProps) {
   const streamRef = useRef<MediaStream | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const stopCamera = useCallback(() => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    setCameraReady(false);
+  }, []);
+
   // Initialize browser GPS fallback on mount
   useEffect(() => {
-    requestBrowserLocation();
-  }, []);
-
-  // Cleanup camera stream
-  useEffect(() => {
-    return () => stopCamera();
-  }, []);
-
-  const requestBrowserLocation = () => {
-    setLoadingLoc(true);
     if (typeof window !== 'undefined' && 'geolocation' in navigator) {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
@@ -101,17 +96,23 @@ export default function CaptureProof({ onCapture }: CaptureProofProps) {
           setLoadingLoc(false);
         },
         () => {
-          // Standard reference coordinates
           setLocation({ lat: 28.6139, lng: 77.2090 });
           setLoadingLoc(false);
         },
         { timeout: 7000 }
       );
     } else {
-      setLocation({ lat: 28.6139, lng: 77.2090 });
-      setLoadingLoc(false);
+      queueMicrotask(() => {
+        setLocation({ lat: 28.6139, lng: 77.2090 });
+        setLoadingLoc(false);
+      });
     }
-  };
+  }, []);
+
+  // Cleanup camera stream
+  useEffect(() => {
+    return () => stopCamera();
+  }, [stopCamera]);
 
   // ─── Camera Methods ───────────────────────────────────────────────────────
   const startCamera = async () => {
@@ -137,22 +138,15 @@ export default function CaptureProof({ onCapture }: CaptureProofProps) {
           setCameraReady(true);
         };
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Camera access failed:', err);
-      if (err.name === 'NotAllowedError') {
+      const errName = err instanceof Error ? err.name : '';
+      if (errName === 'NotAllowedError') {
         setCameraError('Camera access denied by browser permissions. Please upload photo from files.');
       } else {
         setCameraError('Camera feed unavailable on this device. Please use file upload.');
       }
     }
-  };
-
-  const stopCamera = () => {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-    }
-    setCameraReady(false);
   };
 
   const captureFrame = () => {

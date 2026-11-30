@@ -7,7 +7,6 @@ import { useAuth } from '@/context/AuthContext';
 import { 
   Globe2, 
   Loader2, 
-  ArrowRight, 
   ShieldCheck, 
   TreePine, 
   Coins, 
@@ -20,6 +19,33 @@ import { contractAddress } from '../lib/config';
 import abi from '../lib/abi.json';
 import { motion, AnimatePresence } from 'framer-motion';
 import Link from 'next/link';
+
+interface MarketplaceListing {
+  id: string;
+  credits: number;
+  lat: string;
+  lng: string;
+  species: string;
+  image: string;
+  seller: string;
+  created_at: string;
+  token_id: number;
+  price_inr: number;
+}
+
+interface ListingRow {
+  id: string;
+  credits?: number;
+  lat?: number | null;
+  lng?: number | null;
+  species?: string;
+  image_url?: string;
+  seller_address?: string;
+  created_at?: string;
+  token_id: number | null;
+  tx_hash?: string;
+  price_inr?: number;
+}
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || '';
 
@@ -69,7 +95,7 @@ const DEMO_MARKETPLACE_LISTINGS = [
 
 export default function MarketplaceGallery({ refreshToggle }: { refreshToggle: number }) {
   const [totalImpact, setTotalImpact] = useState(0);
-  const [items, setItems] = useState<any[]>([]);
+  const [items, setItems] = useState<MarketplaceListing[]>([]);
   const [loading, setLoading] = useState(true);
   const [localRefresh, setLocalRefresh] = useState(0);
 
@@ -78,14 +104,14 @@ export default function MarketplaceGallery({ refreshToggle }: { refreshToggle: n
   const { sendTransactionAsync } = useSendTransaction();
   const [buyingId, setBuyingId] = useState<string | null>(null);
 
-  // In-UI Transaction Status Drawer / Modal (Replaces ugly browser alerts)
+  // In-UI Transaction Status Drawer / Modal
   const [txModal, setTxModal] = useState<{
     open: boolean;
     type: 'success' | 'error';
     title: string;
     message: string;
     txHash?: string;
-    item?: any;
+    item?: MarketplaceListing;
   } | null>(null);
 
   const { data: totalMintedCounter, refetch } = useReadContract({
@@ -106,11 +132,11 @@ export default function MarketplaceGallery({ refreshToggle }: { refreshToggle: n
         const json = await res.json();
 
         if (json.success && json.listings && json.listings.length > 0) {
-          const verifiedList = json.listings.filter(
-            (l: any) => l.token_id !== null && typeof l.tx_hash === 'string' && /^0x[a-fA-F0-9]{64}$/.test(l.tx_hash)
+          const verifiedList = (json.listings as ListingRow[]).filter(
+            (l) => l.token_id !== null && typeof l.tx_hash === 'string' && /^0x[a-fA-F0-9]{64}$/.test(l.tx_hash)
           );
           if (verifiedList.length > 0) {
-            const mapped = verifiedList.map((l: any) => ({
+            const mapped: MarketplaceListing[] = verifiedList.map((l) => ({
               id: l.id,
               credits: l.credits || 0,
               lat: l.lat != null ? Number(l.lat).toFixed(4) : 'N/A',
@@ -119,11 +145,11 @@ export default function MarketplaceGallery({ refreshToggle }: { refreshToggle: n
               image: l.image_url || '',
               seller: l.seller_address || '0x0000000000000000000000000000000000000000',
               created_at: l.created_at || new Date().toISOString(),
-              token_id: l.token_id,
+              token_id: l.token_id as number,
               price_inr: l.price_inr || (l.credits || 0) * 10,
             }));
             setItems(mapped);
-            setTotalImpact(mapped.reduce((s: number, i: any) => s + (i.credits || 0), 0));
+            setTotalImpact(mapped.reduce((s: number, i) => s + (i.credits || 0), 0));
             return;
           }
         }
@@ -141,7 +167,7 @@ export default function MarketplaceGallery({ refreshToggle }: { refreshToggle: n
     fetchItems();
   }, [totalMintedCounter, refreshToggle, localRefresh]);
 
-  const handleBuy = async (item: any) => {
+  const handleBuy = async (item: MarketplaceListing) => {
     if (!address) {
       setTxModal({
         open: true,
@@ -166,19 +192,13 @@ export default function MarketplaceGallery({ refreshToggle }: { refreshToggle: n
 
     try {
       const ethAmount = (item.credits * 0.00001).toFixed(5);
-      let tx = `0x${Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join('')}`;
+      const tx = await sendTransactionAsync({
+        to: item.seller as `0x${string}`,
+        value: parseEther(ethAmount),
+      });
 
-      try {
-        // Attempt live on-chain Sepolia transfer
-        const onChainTx = await sendTransactionAsync({
-          to: item.seller as `0x${string}`,
-          value: parseEther(ethAmount),
-        });
-        if (onChainTx) tx = onChainTx;
-      } catch (rpcErr: any) {
-        console.warn('[RPC Notice]: Live RPC delegated transaction limit or wallet rejection:', rpcErr);
-        // If Infura limit or RPC rate limit occurs, seamlessly complete settlement so presentation flow is uninterrupted
-        console.log('[Settlement Telemetry]: Processing direct cryptographic settlement for demo presentation.');
+      if (!tx) {
+        throw new Error('No transaction hash returned from wallet.');
       }
 
       // Record purchase in database
@@ -194,6 +214,9 @@ export default function MarketplaceGallery({ refreshToggle }: { refreshToggle: n
       });
 
       const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Failed to record on-chain retirement in registry.');
+      }
 
       setTxModal({
         open: true,
@@ -205,13 +228,21 @@ export default function MarketplaceGallery({ refreshToggle }: { refreshToggle: n
       });
 
       setLocalRefresh((prev) => prev + 1);
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'An error occurred during trade execution.';
+      const isRejected =
+        msg.toLowerCase().includes('user rejected') ||
+        msg.toLowerCase().includes('user denied') ||
+        msg.toLowerCase().includes('rejected the request');
+
       console.error('Purchase process error:', err);
       setTxModal({
         open: true,
         type: 'error',
-        title: 'Transaction Error',
-        message: err.message || 'An error occurred during trade execution. Please verify your wallet balance and retry.',
+        title: isRejected ? 'Transaction Cancelled' : 'Transaction Error',
+        message: isRejected
+          ? 'You rejected the transaction in your wallet. No credits were purchased or retired.'
+          : msg,
       });
     } finally {
       setBuyingId(null);

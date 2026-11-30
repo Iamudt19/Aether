@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ethers } from "ethers";
 import { supabaseAdmin } from "@/lib/api-utils";
-import { contractAddress } from "@/lib/constants";
 
 // ERC-721 Transfer Event signature topic
 const TRANSFER_EVENT_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
@@ -104,8 +103,9 @@ export async function POST(req: NextRequest) {
 
     console.log(`✅ Successfully confirmed tree mint. Token #${tokenId} active on map!`);
     return NextResponse.json({ success: true, tokenId, txHash });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Error in /api/listings/confirm:", err);
-    return NextResponse.json({ error: err.message || "Internal server error" }, { status: 500 });
+    const message = err instanceof Error ? err.message : "Internal server error";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

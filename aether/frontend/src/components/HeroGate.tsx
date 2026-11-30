@@ -8,11 +8,9 @@ import {
   Coins, 
   Activity, 
   Sparkles, 
-  ShieldCheck,
-  LogIn
+  ShieldCheck
 } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { useAccount } from 'wagmi';
 import { ConnectButton } from '@rainbow-me/rainbowkit';
 import Link from 'next/link';
 import DepthGlobe from './DepthGlobe';
@@ -23,7 +21,6 @@ interface HeroGateProps {
 }
 
 export default function HeroGate({ onEnter }: HeroGateProps) {
-  const { isConnected } = useAccount();
   const { user, signInAsDemoUser } = useAuth();
 
   return (

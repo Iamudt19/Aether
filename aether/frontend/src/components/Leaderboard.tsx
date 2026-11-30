@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Award, Medal, Trophy, Leaf, Zap, Loader2 } from 'lucide-react';
+import { Award, Medal, Trophy, Loader2 } from 'lucide-react';
 import { motion } from 'framer-motion';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || '';
@@ -58,7 +58,7 @@ export default function Leaderboard() {
 
         if (json.success && json.listings && json.listings.length > 0) {
           const addressMap: Record<string, { credits: number; species: Set<string> }> = {};
-          json.listings.forEach((l: any) => {
+          json.listings.forEach((l: { seller_address?: string; credits?: number; species?: string }) => {
             const addr = l.seller_address?.toLowerCase();
             if (!addr) return;
             if (!addressMap[addr]) addressMap[addr] = { credits: 0, species: new Set() };

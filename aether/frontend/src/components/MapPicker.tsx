@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { MapContainer, TileLayer, Marker, useMapEvents, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { MapPin, Navigation } from 'lucide-react';
+import { Navigation } from 'lucide-react';
 
 const createCustomPickerIcon = () =>
   new L.Icon({
@@ -51,16 +51,11 @@ function LocationMarker({ position, onLocationSelect }: { position: [number, num
 }
 
 export default function MapPicker({ initialLat = 28.6139, initialLng = 77.2090, onLocationSelect }: MapPickerProps) {
-  const [coords, setCoords] = useState<[number, number]>([initialLat, initialLng]);
-
-  useEffect(() => {
-    if (initialLat && initialLng) {
-      setCoords([initialLat, initialLng]);
-    }
-  }, [initialLat, initialLng]);
+  const [selectedCoords, setSelectedCoords] = useState<[number, number] | null>(null);
+  const coords: [number, number] = selectedCoords ?? [initialLat, initialLng];
 
   const handleSelect = (lat: number, lng: number) => {
-    setCoords([lat, lng]);
+    setSelectedCoords([lat, lng]);
     onLocationSelect(lat, lng);
   };
 

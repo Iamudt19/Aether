@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import type { Session } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabaseClient';
 
 export interface AuthUser {
@@ -12,13 +13,23 @@ export interface AuthUser {
   };
 }
 
+interface DemoSession {
+  user: AuthUser;
+  expires_at: number;
+}
+
+interface AuthResult {
+  error?: string;
+  message?: string;
+}
+
 interface AuthContextType {
   user: AuthUser | null;
-  session: any;
+  session: Session | DemoSession | null;
   loading: boolean;
-  signInWithGoogle: () => Promise<{ error?: any }>;
-  signInWithEmail: (email: string, password?: string) => Promise<{ error?: any; message?: string }>;
-  signUpWithEmail: (email: string, password: string, name?: string) => Promise<{ error?: any; message?: string }>;
+  signInWithGoogle: () => Promise<AuthResult>;
+  signInWithEmail: (email: string, password?: string) => Promise<AuthResult>;
+  signUpWithEmail: (email: string, password: string, name?: string) => Promise<AuthResult>;
   signInAsDemoUser: () => void;
   signOut: () => Promise<void>;
 }
@@ -29,7 +40,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
-  const [session, setSession] = useState<any>(null);
+  const [session, setSession] = useState<Session | DemoSession | null>(null);
   const [loading, setLoading] = useState(true);
 
   // Sync state from Supabase or localStorage fallback
@@ -143,9 +154,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
       if (error) throw error;
       return {};
-    } catch (error: any) {
-      console.error('Google Sign-In failed:', error.message || error);
-      return { error: error.message || 'Google Sign-In failed. Please try again.' };
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Google Sign-In failed. Please try again.';
+      console.error('Google Sign-In failed:', msg);
+      return { error: msg };
     }
   };
 
@@ -182,9 +194,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
       if (error) throw error;
       return { message: 'Magic sign-in link dispatched to your email inbox!' };
-    } catch (error: any) {
-      console.error('Email Sign-In failed:', error.message || error);
-      return { error: error.message || 'Invalid credentials or sign-in failure.' };
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Invalid credentials or sign-in failure.';
+      console.error('Email Sign-In failed:', msg);
+      return { error: msg };
     }
   };
 
@@ -214,9 +227,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       }
       return { message: data.session ? 'Account created successfully!' : 'Check your email to confirm registration.' };
-    } catch (error: any) {
-      console.error('Sign-Up failed:', error.message || error);
-      return { error: error.message || 'Failed to create account.' };
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Failed to create account.';
+      console.error('Sign-Up failed:', msg);
+      return { error: msg };
     }
   };
 

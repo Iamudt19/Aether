@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { ethers } from "ethers";
 import { supabaseAdmin } from "@/lib/api-utils";
 
 export async function POST(req: NextRequest) {
@@ -10,6 +11,35 @@ export async function POST(req: NextRequest) {
         { error: "txHash, tokenId, and buyerAddress are required" },
         { status: 400 }
       );
+    }
+
+    if (typeof txHash !== "string" || !/^0x[a-fA-F0-9]{64}$/.test(txHash)) {
+      return NextResponse.json({ error: "Invalid transaction hash format" }, { status: 400 });
+    }
+
+    if (!ethers.isAddress(buyerAddress)) {
+      return NextResponse.json({ error: "Invalid buyer wallet address" }, { status: 400 });
+    }
+
+    // Verify on-chain transaction exists (and didn't revert) unless explicitly bypassed for local demo
+    if (process.env.BYPASS_ONCHAIN_VERIFY !== "true") {
+      const rpcUrl = process.env.NEXT_PUBLIC_RPC_URL || "https://ethereum-sepolia-rpc.publicnode.com";
+      const provider = new ethers.JsonRpcProvider(rpcUrl);
+      const [receipt, tx] = await Promise.all([
+        provider.getTransactionReceipt(txHash).catch(() => null),
+        provider.getTransaction(txHash).catch(() => null),
+      ]);
+
+      if (!receipt && !tx) {
+        return NextResponse.json(
+          { error: "Transaction not found on Ethereum Sepolia. Please confirm the transaction in your wallet." },
+          { status: 400 }
+        );
+      }
+
+      if (receipt && receipt.status === 0) {
+        return NextResponse.json({ error: "On-chain transaction reverted." }, { status: 400 });
+      }
     }
 
     console.log(`🛒 Recording purchase of Token #${tokenId} by ${buyerAddress} | Tx: ${txHash}`);
@@ -52,8 +82,9 @@ export async function POST(req: NextRequest) {
 
     console.log(`✅ Trade confirmed in database. Token #${tokenId} marked as sold.`);
     return NextResponse.json({ success: true, tokenId, status: "sold" });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Error in /api/listings/buy:", err);
-    return NextResponse.json({ error: err.message || "Internal server error" }, { status: 500 });
+    const message = err instanceof Error ? err.message : "Internal server error";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

@@ -7,6 +7,7 @@ import {
   getAISigner,
   supabaseAdmin,
   isTree,
+  type PlantTaxonomy,
 } from "@/lib/api-utils";
 
 // Strict credit allocation matrix requiring at least 75% verified confidence
@@ -41,8 +42,8 @@ export async function POST(req: NextRequest) {
       probability: 0.0,
       api_failed: false,
       common_names: [] as string[],
-      taxonomy: {} as any,
-      all_suggestions: [] as any[],
+      taxonomy: {} as PlantTaxonomy,
+      all_suggestions: [] as unknown[],
     };
 
     try {
@@ -227,8 +228,9 @@ export async function POST(req: NextRequest) {
       signerAddress: aiSigner.address,
       message: `Verified botanical taxonomy: ${formattedSpecies} with ${(Math.max(0.75, verificationScore) * 100).toFixed(1)}% confidence. Allocated ${creditAmount} kg CO₂ credits.`,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("[Verification Exception]:", err);
-    return NextResponse.json({ error: err.message || "Internal server error during verification" }, { status: 500 });
+    const message = err instanceof Error ? err.message : "Internal server error during verification";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

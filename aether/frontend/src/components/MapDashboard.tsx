@@ -93,8 +93,18 @@ export default function MapDashboard() {
         const json = await res.json();
         if (json.success && json.listings && json.listings.length > 0) {
           const valid = json.listings
-            .filter((l: any) => l.lat != null && l.lng != null)
-            .map((l: any) => ({
+            .filter((l: { lat?: number | null; lng?: number | null }) => l.lat != null && l.lng != null)
+            .map((l: {
+              id: string;
+              species?: string;
+              lat: number;
+              lng: number;
+              credits?: number;
+              seller_address?: string;
+              tx_hash?: string;
+              image_url?: string;
+              created_at?: string;
+            }) => ({
               id: l.id,
               species: l.species || 'Verified Tree',
               lat: Number(l.lat),

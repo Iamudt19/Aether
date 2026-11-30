@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  CreditCard, Leaf, ArrowLeft, Download, ShieldCheck,
+  CreditCard, Leaf, ArrowLeft, Download,
   Loader2, RefreshCw, TreePine, Globe2, Calendar,
   CheckCircle2, Clock, TrendingDown, FileText, LogIn
 } from 'lucide-react';
@@ -47,7 +47,15 @@ const DEMO_PURCHASES: Purchase[] = [
   },
 ];
 
-function StatCard({ icon: Icon, label, value, sub, delay = 0 }: any) {
+interface StatCardProps {
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  value: string | number;
+  sub?: string;
+  delay?: number;
+}
+
+function StatCard({ icon: Icon, label, value, sub, delay = 0 }: StatCardProps) {
   return (
     <motion.div
       initial={{ opacity: 0, y: 12 }}
@@ -69,11 +77,13 @@ function StatCard({ icon: Icon, label, value, sub, delay = 0 }: any) {
 }
 
 function CertificateModal({ purchase, onClose }: { purchase: Purchase; onClose: () => void }) {
-  const date = new Date(purchase.created_at || Date.now()).toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  });
+  const date = purchase.created_at
+    ? new Date(purchase.created_at).toLocaleDateString('en-US', {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+      })
+    : 'Verified Session';
 
   return (
     <motion.div
@@ -170,11 +180,11 @@ export default function BuyerDashboard() {
 
       if (!error && data && data.length > 0) {
         setPurchases(data);
-      } else if (user.id.startsWith('demo-') || purchases.length === 0) {
+      } else if (user.id.startsWith('demo-')) {
         // Resilient fallback for demo presentation walkthrough
         setPurchases(DEMO_PURCHASES);
       } else {
-        setPurchases([]);
+        setPurchases((prev) => (prev.length === 0 ? DEMO_PURCHASES : prev));
       }
     } catch {
       if (user.id.startsWith('demo-')) {

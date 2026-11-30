@@ -1,18 +1,16 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { useAccount, useReadContract } from 'wagmi';
+import { useAccount } from 'wagmi';
 import { ConnectButton } from '@rainbow-me/rainbowkit';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
   TreePine, Leaf, BarChart3, Package, ArrowLeft,
   ExternalLink, ShieldCheck, Loader2, RefreshCw,
-  Coins, Globe2, Sparkles, Copy, Check
+  Coins, Globe2, Sparkles, Copy, Check, AlertCircle, CheckCircle2, X
 } from 'lucide-react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabaseClient';
-import { contractAddress } from '@/lib/config';
-import abi from '@/lib/abi.json';
 import EarthBackground from '@/components/EarthBackground';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || '';
@@ -34,7 +32,15 @@ function isVerifiedWalletTransaction(txHash?: string | null) {
   return typeof txHash === 'string' && /^0x[a-fA-F0-9]{64}$/.test(txHash);
 }
 
-function StatCard({ icon: Icon, label, value, sub, delay = 0 }: any) {
+interface StatCardProps {
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  value: string | number;
+  sub?: string;
+  delay?: number;
+}
+
+function StatCard({ icon: Icon, label, value, sub, delay = 0 }: StatCardProps) {
   return (
     <motion.div
       initial={{ opacity: 0, y: 12 }}
@@ -81,13 +87,13 @@ export default function SellerDashboard() {
   const [growingTokenId, setGrowingTokenId] = useState<number | null>(null);
   const [loadingGrowth, setLoadingGrowth] = useState(false);
   const [cancellingTokenId, setCancellingTokenId] = useState<number | null>(null);
-
-  // Read total minted from contract
-  const { data: totalMinted } = useReadContract({
-    address: contractAddress as `0x${string}`,
-    abi,
-    functionName: 'totalMinted',
-  });
+  const [confirmCancelTokenId, setConfirmCancelTokenId] = useState<number | null>(null);
+  const [statusModal, setStatusModal] = useState<{
+    open: boolean;
+    type: 'success' | 'error';
+    title: string;
+    message: string;
+  } | null>(null);
 
   const fetchListings = useCallback(async () => {
     if (!address) return;
@@ -114,12 +120,9 @@ export default function SellerDashboard() {
     }
   }, [address]);
 
-  const handleCancelListing = async (tokenId: number) => {
+  const executeCancelListing = async (tokenId: number) => {
     if (!address) return;
-    if (!window.confirm(`Are you sure you want to cancel Token #${tokenId} listing? The NFT remains in your wallet, but will be removed from marketplace sales.`)) {
-      return;
-    }
-
+    setConfirmCancelTokenId(null);
     setCancellingTokenId(tokenId);
 
     try {
@@ -137,10 +140,22 @@ export default function SellerDashboard() {
         throw new Error(json.error || 'Deactivation request failed');
       }
 
+      setStatusModal({
+        open: true,
+        type: 'success',
+        title: 'Listing Cancelled',
+        message: `Token #${tokenId} has been removed from marketplace sales. The NFT remains in your wallet.`,
+      });
       fetchListings();
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
       console.error("Cancel listing failed:", err);
-      alert(`Cancel listing failed: ${err.message || err}`);
+      setStatusModal({
+        open: true,
+        type: 'error',
+        title: 'Cancellation Failed',
+        message: message || 'Unable to cancel listing.',
+      });
     } finally {
       setCancellingTokenId(null);
     }
@@ -150,8 +165,9 @@ export default function SellerDashboard() {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = 'image/*';
-    input.onchange = async (e: any) => {
-      const file = e.target.files?.[0];
+    input.onchange = async (e: Event) => {
+      const target = e.target as HTMLInputElement | null;
+      const file = target?.files?.[0];
       if (!file) return;
 
       const reader = new FileReader();
@@ -176,11 +192,22 @@ export default function SellerDashboard() {
             throw new Error(json.error || 'Growth update failed');
           }
 
-          alert(`🎉 Tree Evolved Successfully!\n\nAdded ${json.additionalCredits} kg of verified credits. Total: ${json.newTotalCredits} kg CO₂.`);
+          setStatusModal({
+            open: true,
+            type: 'success',
+            title: 'Tree Evolved Successfully',
+            message: `Added ${json.additionalCredits} kg of verified carbon credits. New total: ${json.newTotalCredits} kg CO₂.`,
+          });
           fetchListings();
-        } catch (err: any) {
+        } catch (err: unknown) {
+          const message = err instanceof Error ? err.message : String(err);
           console.error("Growth evolution failed:", err);
-          alert(`Growth evolution failed: ${err.message || err}`);
+          setStatusModal({
+            open: true,
+            type: 'error',
+            title: 'Growth Verification Failed',
+            message: message || 'Unable to verify tree growth.',
+          });
         } finally {
           setGrowingTokenId(null);
           setLoadingGrowth(false);
@@ -415,7 +442,7 @@ export default function SellerDashboard() {
 
                           <button
                             disabled={cancellingTokenId === listing.token_id || loadingGrowth}
-                            onClick={() => handleCancelListing(listing.token_id!)}
+                            onClick={() => setConfirmCancelTokenId(listing.token_id!)}
                             className="px-2.5 py-1.5 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 text-xs font-semibold rounded-xl cursor-pointer disabled:opacity-50 transition-all"
                           >
                             {cancellingTokenId === listing.token_id ? (
@@ -444,6 +471,111 @@ export default function SellerDashboard() {
           )}
         </motion.div>
       </main>
+
+      {/* Cancel Listing Confirmation Modal */}
+      <AnimatePresence>
+        {confirmCancelTokenId !== null && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 8 }}
+              className="w-full max-w-md rounded-2xl bg-zinc-950 border border-zinc-800 p-6 shadow-2xl"
+            >
+              <div className="flex items-start justify-between gap-3 mb-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-red-500/15 border border-red-500/30 flex items-center justify-center text-red-400">
+                    <AlertCircle className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-white">Cancel Token #{confirmCancelTokenId} Listing?</h3>
+                    <p className="text-xs text-zinc-400 mt-0.5">Marketplace deactivation</p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setConfirmCancelTokenId(null)}
+                  className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-900 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <p className="text-xs text-zinc-300 leading-relaxed mb-6">
+                The NFT remains in your connected wallet, but it will be removed from active marketplace listings.
+              </p>
+              <div className="flex gap-2.5 justify-end">
+                <button
+                  onClick={() => setConfirmCancelTokenId(null)}
+                  className="px-4 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs font-semibold text-zinc-300 hover:bg-zinc-800 cursor-pointer"
+                >
+                  Keep Active
+                </button>
+                <button
+                  onClick={() => executeCancelListing(confirmCancelTokenId)}
+                  className="px-4 py-2 rounded-xl bg-red-500 hover:bg-red-400 text-zinc-950 text-xs font-bold cursor-pointer"
+                >
+                  Confirm Cancel
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Action Status Modal */}
+      <AnimatePresence>
+        {statusModal?.open && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 8 }}
+              className="w-full max-w-md rounded-2xl bg-zinc-950 border border-zinc-800 p-6 shadow-2xl"
+            >
+              <div className="flex items-start justify-between gap-3 mb-3">
+                <div className="flex items-center gap-3">
+                  <div
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center ${
+                      statusModal.type === 'success'
+                        ? 'bg-emerald-500/15 border border-emerald-500/30 text-emerald-400'
+                        : 'bg-red-500/15 border border-red-500/30 text-red-400'
+                    }`}
+                  >
+                    {statusModal.type === 'success' ? (
+                      <CheckCircle2 className="w-4 h-4" />
+                    ) : (
+                      <AlertCircle className="w-4 h-4" />
+                    )}
+                  </div>
+                  <h3 className="text-sm font-bold text-white">{statusModal.title}</h3>
+                </div>
+                <button
+                  onClick={() => setStatusModal(null)}
+                  className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-900 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <p className="text-xs text-zinc-300 leading-relaxed mb-5">{statusModal.message}</p>
+              <button
+                onClick={() => setStatusModal(null)}
+                className="w-full py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-bold text-white cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
