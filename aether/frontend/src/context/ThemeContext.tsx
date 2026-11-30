@@ -13,22 +13,19 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme] = useState<Theme>('dark');
-  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    // Lock document classes to dark forest mode
-    document.documentElement.classList.remove('light', 'dark');
+    document.documentElement.classList.remove('light');
     document.documentElement.classList.add('dark');
-    setMounted(true);
   }, []);
 
   const toggleTheme = () => {
-    // Locked to dark forest mode, toggle is a no-op
+    // Standard dark minimalist mode
   };
 
   return (
     <ThemeContext.Provider value={{ theme, toggleTheme }}>
-      {mounted ? children : <div style={{ opacity: 0 }}>{children}</div>}
+      {children}
     </ThemeContext.Provider>
   );
 }

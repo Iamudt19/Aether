@@ -11,23 +11,16 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { WagmiProvider } from 'wagmi';
 import { config } from '../lib/config';
 import { ThemeProvider, useTheme } from '../context/ThemeContext';
+import { AuthProvider } from '../context/AuthContext';
 
 const queryClient = new QueryClient();
 
 function RainbowKitThemeWrapper({ children }: { children: React.ReactNode }) {
-  const { theme } = useTheme();
-  
   return (
     <RainbowKitProvider 
-      theme={theme === 'dark' ? darkTheme({
-        accentColor: '#c0c0c0', // Silver accent for monochrome
-        accentColorForeground: '#0a0a0a', // Black contrast
-        borderRadius: 'large',
-        fontStack: 'system',
-        overlayBlur: 'small',
-      }) : darkTheme({
-        accentColor: '#c0c0c0', // Silver accent
-        accentColorForeground: '#0a0a0a', // Black contrast
+      theme={darkTheme({
+        accentColor: '#10b981', // Emerald accent matching high-contrast design
+        accentColorForeground: '#09090b', // High-contrast black text
         borderRadius: 'large',
         fontStack: 'system',
         overlayBlur: 'small',
@@ -43,9 +36,11 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <WagmiProvider config={config}>
       <QueryClientProvider client={queryClient}>
         <ThemeProvider>
-          <RainbowKitThemeWrapper>
-            {children}
-          </RainbowKitThemeWrapper>
+          <AuthProvider>
+            <RainbowKitThemeWrapper>
+              {children}
+            </RainbowKitThemeWrapper>
+          </AuthProvider>
         </ThemeProvider>
       </QueryClientProvider>
     </WagmiProvider>

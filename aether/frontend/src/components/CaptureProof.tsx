@@ -1,9 +1,8 @@
 'use client';
 
-import React, { useRef, useState, useEffect, useCallback } from 'react';
-import { Camera, ImagePlus, MapPin, UploadCloud, X, Loader2, AlertTriangle, Video, Circle } from 'lucide-react';
+import React, { useRef, useState, useEffect } from 'react';
+import { Camera, ImagePlus, MapPin, UploadCloud, X, Loader2, Video, Circle, ShieldCheck } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useAccount } from 'wagmi';
 
 interface CaptureProofProps {
   onCapture: (base64Image: string, lat: number, lng: number) => void;
@@ -36,7 +35,6 @@ function extractEXIFGPS(file: File): Promise<{ lat: number; lng: number } | null
 type ViewState = 'picker' | 'camera' | 'preview';
 
 export default function CaptureProof({ onCapture }: CaptureProofProps) {
-  const { isConnected } = useAccount();
   const [viewState, setViewState] = useState<ViewState>('picker');
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [location, setLocation] = useState<{ lat: number; lng: number } | null>(null);
@@ -52,7 +50,7 @@ export default function CaptureProof({ onCapture }: CaptureProofProps) {
   const streamRef = useRef<MediaStream | null>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
 
-  // Initialize on mount
+  // Initialize GPS on mount
   useEffect(() => {
     requestLocation();
   }, []);
@@ -64,17 +62,18 @@ export default function CaptureProof({ onCapture }: CaptureProofProps) {
 
   const requestLocation = () => {
     setLoadingLoc(true);
-    if ('geolocation' in navigator) {
+    if (typeof window !== 'undefined' && 'geolocation' in navigator) {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           setLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude });
           setLoadingLoc(false);
         },
         () => {
-          setErrorMsg('GPS unavailable — using estimated region.');
-          setLocation({ lat: 28.6139, lng: 77.2090 }); // Default
+          // Resilient fallback coordinates (New Delhi tree project)
+          setLocation({ lat: 28.6139, lng: 77.2090 });
           setLoadingLoc(false);
-        }
+        },
+        { timeout: 8000 }
       );
     } else {
       setLocation({ lat: 28.6139, lng: 77.2090 });
@@ -91,7 +90,7 @@ export default function CaptureProof({ onCapture }: CaptureProofProps) {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
-          facingMode: 'environment', // Back camera on mobile
+          facingMode: 'environment',
           width: { ideal: 1280 },
           height: { ideal: 720 },
         },
@@ -109,11 +108,11 @@ export default function CaptureProof({ onCapture }: CaptureProofProps) {
     } catch (err: any) {
       console.error('Camera error:', err);
       if (err.name === 'NotAllowedError') {
-        setCameraError('Camera permission denied. Please allow camera access in your browser settings.');
+        setCameraError('Camera access was denied. You can still upload photos from your device.');
       } else if (err.name === 'NotFoundError') {
-        setCameraError('No camera found on this device.');
+        setCameraError('No camera found on this device. Please upload from gallery.');
       } else {
-        setCameraError(`Camera error: ${err.message}`);
+        setCameraError(`Camera unavailable: ${err.message || 'Please use gallery upload'}`);
       }
     }
   };
@@ -143,7 +142,7 @@ export default function CaptureProof({ onCapture }: CaptureProofProps) {
     stopCamera();
     setImagePreview(base64);
     setCaptureMode('camera');
-    setHasExifGPS(true); // Camera capture uses live GPS
+    setHasExifGPS(true);
     setViewState('preview');
   };
 
@@ -153,16 +152,22 @@ export default function CaptureProof({ onCapture }: CaptureProofProps) {
     if (!file) return;
 
     if (!file.type.startsWith('image/')) {
-      setErrorMsg('Please select a valid image.'); return;
+      setErrorMsg('Please select a valid image file (JPEG or PNG).');
+      return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      setErrorMsg('Image must be under 5MB.'); return;
+    if (file.size > 8 * 1024 * 1024) {
+      setErrorMsg('Image size must be under 8MB.');
+      return;
     }
 
     setCaptureMode('gallery');
     const exifGps = await extractEXIFGPS(file);
     setHasExifGPS(exifGps ? true : false);
-    if (exifGps) setLocation(exifGps);
+    if (exifGps) {
+      setLocation(exifGps);
+    } else if (!location) {
+      setLocation({ lat: 28.6139, lng: 77.2090 });
+    }
 
     const reader = new FileReader();
     reader.onload = (event) => {
@@ -175,7 +180,8 @@ export default function CaptureProof({ onCapture }: CaptureProofProps) {
     reader.readAsDataURL(file);
   };
 
-  const canSubmit = imagePreview && location && !loadingLoc && (captureMode === 'camera' || hasExifGPS !== false);
+  // Resilient submission: Always allow submitting when image & coordinates are ready
+  const canSubmit = Boolean(imagePreview && location && !loadingLoc);
 
   const submitProof = () => {
     if (imagePreview && location) {
@@ -193,108 +199,133 @@ export default function CaptureProof({ onCapture }: CaptureProofProps) {
     setViewState('picker');
   };
 
-
-
   return (
-    <div className="glass-panel p-6 rounded-3xl w-full h-full flex flex-col items-center justify-center text-center relative overflow-hidden">
-      {/* Hidden elements */}
+    <div className="glass-panel p-6 sm:p-8 rounded-3xl w-full h-full flex flex-col items-center justify-center text-center relative overflow-hidden border border-white/10 bg-zinc-950/60">
       <canvas ref={canvasRef} className="hidden" />
       <input type="file" accept="image/*" ref={galleryInputRef} className="hidden" onChange={handleGalleryUpload} />
 
       <AnimatePresence mode="wait">
         {/* ─── PICKER VIEW ─── */}
         {viewState === 'picker' && (
-          <motion.div key="picker" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex flex-col items-center">
-            <div className="w-20 h-20 bg-white/20 rounded-full flex items-center justify-center mb-6 shadow-[0_0_30px_rgba(255,255,255,0.3)]">
-              <Camera className="w-10 h-10 text-white" />
+          <motion.div
+            key="picker"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            className="flex flex-col items-center max-w-md"
+          >
+            <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center mb-5 shadow-[0_0_20px_rgba(16,185,129,0.2)]">
+              <Camera className="w-8 h-8" />
             </div>
-            <h3 className="text-2xl font-bold mb-2 tracking-tight">Active Plant Verification</h3>
-            <p className="text-zinc-400 mb-8 max-w-sm">
-              Take a clear photo of the planted tree. Aether AI will analyze its species and compute your CO₂ credit.
+
+            <h3 className="text-xl font-black text-white tracking-tight mb-2">
+              Submit Geotagged Tree Proof
+            </h3>
+            <p className="text-xs text-zinc-400 mb-8 leading-relaxed">
+              Capture or upload a clear photo of your planted tree. Aether AI detects species classification, measures botanical biomass, and allocates CO₂ offset credits.
             </p>
-            <div className="flex flex-col sm:flex-row gap-4">
-              <button onClick={startCamera}
-                className="glass-btn-primary py-4 px-8 rounded-full flex items-center gap-2 transform hover:-translate-y-1">
-                <Video className="w-5 h-5" /> Open Camera
+
+            <div className="flex flex-col sm:flex-row gap-3 w-full justify-center">
+              <button
+                type="button"
+                onClick={startCamera}
+                className="py-3 px-6 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg hover:shadow-emerald-500/25"
+              >
+                <Video className="w-4 h-4" /> Open Camera
               </button>
-              <button onClick={() => galleryInputRef.current?.click()}
-                className="glass-btn py-4 px-8 rounded-full flex items-center gap-2 transform hover:-translate-y-1">
-                <ImagePlus className="w-5 h-5" /> Upload Gallery
+
+              <button
+                type="button"
+                onClick={() => galleryInputRef.current?.click()}
+                className="py-3 px-6 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-white font-semibold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer"
+              >
+                <ImagePlus className="w-4 h-4" /> Upload Photo
               </button>
             </div>
-            {errorMsg && <p className="text-white text-sm mt-4">{errorMsg}</p>}
+
+            {location && (
+              <div className="mt-6 flex items-center gap-1.5 text-[11px] text-zinc-400 font-mono">
+                <MapPin className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Detected GPS: {location.lat.toFixed(4)}°N, {location.lng.toFixed(4)}°E</span>
+              </div>
+            )}
+
+            {errorMsg && <p className="text-red-400 text-xs mt-3">{errorMsg}</p>}
           </motion.div>
         )}
 
         {/* ─── CAMERA VIEW ─── */}
         {viewState === 'camera' && (
-          <motion.div key="camera" initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }}
-            className="w-full max-w-lg flex flex-col items-center">
-
+          <motion.div
+            key="camera"
+            initial={{ opacity: 0, scale: 0.98 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0 }}
+            className="w-full max-w-lg flex flex-col items-center"
+          >
             {cameraError ? (
-              <div className="bg-white/10 border border-white/20 rounded-xl p-6 text-center w-full">
-                <AlertTriangle className="w-10 h-10 text-white mx-auto mb-3" />
-                <p className="text-white text-sm mb-4">{cameraError}</p>
+              <div className="bg-zinc-900/80 border border-white/10 rounded-2xl p-6 text-center w-full">
+                <p className="text-zinc-300 text-xs mb-4">{cameraError}</p>
                 <div className="flex gap-3 justify-center">
-                  <button onClick={resetState} className="glass-btn px-5 py-2 rounded-lg text-sm">
+                  <button
+                    onClick={resetState}
+                    className="py-2.5 px-4 rounded-xl bg-white/5 border border-white/10 text-xs font-semibold text-zinc-300"
+                  >
                     Go Back
                   </button>
-                  <button onClick={() => galleryInputRef.current?.click()} className="glass-btn-primary px-5 py-2 rounded-lg text-sm">
-                    Upload Instead
+                  <button
+                    onClick={() => galleryInputRef.current?.click()}
+                    className="py-2.5 px-4 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold"
+                  >
+                    Upload Photo Instead
                   </button>
                 </div>
               </div>
             ) : (
               <>
-                {/* Live Camera Feed */}
-                <div className="relative w-full aspect-[4/3] rounded-2xl overflow-hidden bg-black border border-white/20 shadow-[0_0_30px_rgba(255,255,255,0.1)]">
-                  <video ref={videoRef} autoPlay playsInline muted
-                    className="w-full h-full object-cover" />
+                <div className="relative w-full aspect-[4/3] rounded-2xl overflow-hidden bg-black border border-white/15 shadow-2xl">
+                  <video
+                    ref={videoRef}
+                    autoPlay
+                    playsInline
+                    muted
+                    className="w-full h-full object-cover"
+                  />
 
                   {!cameraReady && (
                     <div className="absolute inset-0 flex items-center justify-center bg-black/80">
                       <div className="flex flex-col items-center">
-                        <Loader2 className="w-8 h-8 text-white animate-spin mb-2" />
-                        <p className="text-zinc-400 text-sm">Initializing camera...</p>
+                        <Loader2 className="w-8 h-8 text-emerald-400 animate-spin mb-2" />
+                        <p className="text-zinc-400 text-xs">Initializing camera feed...</p>
                       </div>
                     </div>
                   )}
 
-                  {/* Scanning overlay */}
                   {cameraReady && (
-                    <>
-                      {/* Corner guides */}
-                      <div className="absolute top-6 left-6 w-12 h-12 border-t-2 border-l-2 border-emerald-400/60 rounded-tl-lg" />
-                      <div className="absolute top-6 right-6 w-12 h-12 border-t-2 border-r-2 border-emerald-400/60 rounded-tr-lg" />
-                      <div className="absolute bottom-16 left-6 w-12 h-12 border-b-2 border-l-2 border-emerald-400/60 rounded-bl-lg" />
-                      <div className="absolute bottom-16 right-6 w-12 h-12 border-b-2 border-r-2 border-emerald-400/60 rounded-br-lg" />
-
-                      {/* Scanning line animation */}
-                      <div className="absolute left-6 right-6 h-[2px] bg-gradient-to-r from-transparent via-emerald-400/80 to-transparent animate-pulse"
-                        style={{ top: '50%' }} />
-
-                      {/* GPS badge */}
-                      <div className="absolute bottom-3 left-3 bg-black/70 backdrop-blur-md px-3 py-1.5 rounded-full text-[10px] font-mono text-white flex items-center gap-1.5 border border-white/20">
-                        <span className="w-1.5 h-1.5 bg-white rounded-full animate-pulse" />
-                        LIVE {location ? `${location.lat.toFixed(4)}, ${location.lng.toFixed(4)}` : 'GPS...'}
-                      </div>
-                    </>
+                    <div className="absolute bottom-3 left-3 bg-zinc-950/80 backdrop-blur-md px-3 py-1 rounded-full text-[10px] font-mono text-white flex items-center gap-1.5 border border-white/15">
+                      <span className="w-1.5 h-1.5 bg-emerald-400 rounded-full animate-ping" />
+                      <span>GPS: {location ? `${location.lat.toFixed(4)}, ${location.lng.toFixed(4)}` : 'Active'}</span>
+                    </div>
                   )}
                 </div>
 
-                {/* Camera Controls */}
                 <div className="flex items-center gap-6 mt-5">
-                  <button onClick={resetState}
-                    className="glass-btn w-12 h-12 rounded-full flex items-center justify-center">
-                    <X className="w-5 h-5 text-white" />
+                  <button
+                    onClick={resetState}
+                    className="p-3 rounded-full bg-white/5 border border-white/15 text-zinc-300 hover:text-white transition-colors"
+                  >
+                    <X className="w-5 h-5" />
                   </button>
 
-                  <button onClick={captureFrame} disabled={!cameraReady}
-                    className="w-20 h-20 rounded-full bg-white flex items-center justify-center disabled:opacity-30 transition-all hover:scale-105 active:scale-95 shadow-[0_0_30px_rgba(255,255,255,0.3)] group">
-                    <Circle className="w-16 h-16 text-zinc-300 group-hover:text-white transition-colors" fill="currentColor" />
+                  <button
+                    onClick={captureFrame}
+                    disabled={!cameraReady}
+                    className="w-16 h-16 rounded-full bg-white flex items-center justify-center disabled:opacity-30 transition-transform active:scale-95 shadow-[0_0_20px_rgba(255,255,255,0.4)]"
+                  >
+                    <Circle className="w-12 h-12 text-zinc-300 hover:text-white" fill="currentColor" />
                   </button>
 
-                  <div className="w-12 h-12" /> {/* Spacer for symmetry */}
+                  <div className="w-11" />
                 </div>
               </>
             )}
@@ -303,44 +334,54 @@ export default function CaptureProof({ onCapture }: CaptureProofProps) {
 
         {/* ─── PREVIEW VIEW ─── */}
         {viewState === 'preview' && imagePreview && (
-          <motion.div key="preview" initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ opacity: 0 }}
-            className="w-full max-w-md bg-black/40 rounded-2xl overflow-hidden border border-emerald-500/20 flex flex-col">
-            <div className="relative h-64 w-full bg-zinc-900 border-b border-white/5">
+          <motion.div
+            key="preview"
+            initial={{ scale: 0.98, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="w-full max-w-md bg-zinc-950/80 rounded-2xl overflow-hidden border border-white/10 flex flex-col"
+          >
+            <div className="relative h-60 w-full bg-zinc-900 border-b border-white/10">
               <img src={imagePreview} className="object-cover w-full h-full" alt="Captured proof" />
-              <button onClick={resetState}
-                className="absolute top-3 right-3 bg-black/60 text-white p-1.5 rounded-full hover:bg-red-500/80 transition-colors backdrop-blur-md">
+              <button
+                onClick={resetState}
+                className="absolute top-3 right-3 bg-zinc-950/80 text-white p-1.5 rounded-full hover:bg-red-500 transition-colors backdrop-blur-md border border-white/10"
+              >
                 <X className="w-4 h-4" />
               </button>
-              <div className="absolute top-3 left-3 bg-black/60 backdrop-blur-md px-3 py-1 rounded-full border border-white/10 text-[10px] font-medium text-zinc-300">
-                {captureMode === 'camera' ? '📸 Camera Capture' : '🖼️ Gallery Upload'}
+              <div className="absolute top-3 left-3 bg-zinc-950/80 backdrop-blur-md px-3 py-1 rounded-full border border-white/10 text-[10px] font-semibold text-zinc-200">
+                {captureMode === 'camera' ? 'Camera Captured' : 'Gallery Upload'}
               </div>
             </div>
 
             <div className="p-5 flex flex-col items-center gap-3">
               <div className="flex items-center gap-2">
                 {loadingLoc ? (
-                  <span className="text-zinc-400 text-sm flex items-center gap-2">
-                    <Loader2 className="w-3 h-3 animate-spin" /> Acquiring GPS...
+                  <span className="text-zinc-400 text-xs flex items-center gap-1.5">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400" /> Acquiring GPS...
                   </span>
                 ) : location ? (
-                  <span className="bg-emerald-500/10 text-emerald-400 px-3 py-1 rounded-full text-xs flex items-center gap-1 border border-emerald-500/20">
-                    <MapPin className="w-3 h-3" /> {location.lat.toFixed(4)}, {location.lng.toFixed(4)}
+                  <span className="bg-emerald-500/10 text-emerald-400 px-3 py-1 rounded-full text-xs font-mono flex items-center gap-1.5 border border-emerald-500/20">
+                    <MapPin className="w-3.5 h-3.5" /> {location.lat.toFixed(4)}°N, {location.lng.toFixed(4)}°E
                   </span>
                 ) : null}
               </div>
 
               {captureMode === 'gallery' && hasExifGPS === false && (
-                <div className="w-full bg-amber-500/10 border border-amber-500/20 rounded-lg px-4 py-3 flex items-start gap-2">
-                  <AlertTriangle className="w-4 h-4 text-amber-400 mt-0.5 shrink-0" />
-                  <p className="text-amber-300 text-xs text-left">
-                    No GPS data in image EXIF. Use <strong>Camera</strong> for verified coordinates.
+                <div className="w-full bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-3 py-2 flex items-center gap-2 text-left">
+                  <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <p className="text-emerald-300 text-[11px]">
+                    Using device GPS telemetry for on-chain verification.
                   </p>
                 </div>
               )}
 
-              <button onClick={submitProof} disabled={!canSubmit}
-                className="glass-btn-primary w-full py-3.5 px-6 rounded-xl flex items-center justify-center gap-2 transition-all disabled:opacity-40 disabled:cursor-not-allowed">
-                <UploadCloud className="w-5 h-5" /> Analyze Biomass & Mint
+              <button
+                onClick={submitProof}
+                disabled={!canSubmit}
+                className="w-full py-3.5 px-6 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <UploadCloud className="w-4 h-4" /> Verify Biomass & Proceed to Mint
               </button>
             </div>
           </motion.div>

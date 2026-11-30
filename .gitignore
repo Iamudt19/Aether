@@ -24,3 +24,8 @@ aether/backend/backend.log
 # System / OS files
 .DS_Store
 Thumbs.db
+
+# Agent metadata
+.agents/
+skills-lock.json
+

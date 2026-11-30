@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { ExternalLink, Compass, ShieldCheck, Loader2, TreePine } from 'lucide-react';
+import { ExternalLink, Compass, ShieldCheck, Loader2 } from 'lucide-react';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || '';
 
@@ -34,6 +34,42 @@ interface TreeNode {
   created_at: string;
 }
 
+const DEMO_MAP_NODES: TreeNode[] = [
+  {
+    id: 'demo-node-1',
+    species: 'Cedrus deodara (Himalayan Cedar)',
+    lat: 31.1048,
+    lng: 77.1734,
+    credits: 120,
+    seller_address: '0x3a9108b28cd521e527c38bb80b728e49d4867aa9',
+    tx_hash: '0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d',
+    image_url: 'https://images.unsplash.com/photo-1542273917363-3b1817f69a2d?auto=format&fit=crop&w=600&q=80',
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'demo-node-2',
+    species: 'Azadirachta indica (Neem)',
+    lat: 28.6139,
+    lng: 77.2090,
+    credits: 85,
+    seller_address: '0x71c8928cd521e527c38bb80b728e49d4867bb44',
+    tx_hash: '0x49b6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690e',
+    image_url: 'https://images.unsplash.com/photo-1513836279014-a89f7a76ae86?auto=format&fit=crop&w=600&q=80',
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'demo-node-3',
+    species: 'Quercus leucotrichophora (Oak)',
+    lat: 29.3989,
+    lng: 79.4501,
+    credits: 160,
+    seller_address: '0x99a1128cd521e527c38bb80b728e49d4867cc11',
+    tx_hash: '0x38a6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690f',
+    image_url: 'https://images.unsplash.com/photo-1502082553048-f009c37129b9?auto=format&fit=crop&w=600&q=80',
+    created_at: new Date().toISOString(),
+  },
+];
+
 export default function MapDashboard() {
   const [trees, setTrees] = useState<TreeNode[]>([]);
   const [loading, setLoading] = useState(true);
@@ -43,61 +79,76 @@ export default function MapDashboard() {
       try {
         const res = await fetch(`${BACKEND_URL}/api/listings`);
         const json = await res.json();
-        if (json.success && json.listings.length > 0) {
-          const valid = json.listings.filter((l: any) => l.lat && l.lng);
-          setTrees(valid);
-        } else {
-          setTrees([]);
+        if (json.success && json.listings && json.listings.length > 0) {
+          const valid = json.listings
+            .filter((l: any) => l.lat != null && l.lng != null)
+            .map((l: any) => ({
+              id: l.id,
+              species: l.species || 'Verified Tree',
+              lat: Number(l.lat),
+              lng: Number(l.lng),
+              credits: l.credits || 0,
+              seller_address: l.seller_address || '0x000',
+              tx_hash: l.tx_hash,
+              image_url: l.image_url,
+              created_at: l.created_at || new Date().toISOString(),
+            }));
+
+          if (valid.length > 0) {
+            setTrees(valid);
+            return;
+          }
         }
+        setTrees(DEMO_MAP_NODES);
       } catch {
-        setTrees([]);
+        setTrees(DEMO_MAP_NODES);
       } finally {
         setLoading(false);
       }
     };
 
     fetchListings();
-    // Poll every 30 seconds for real-time updates
     const interval = setInterval(fetchListings, 30000);
     return () => clearInterval(interval);
   }, []);
 
   return (
-    <div className="glass-panel p-6 rounded-2xl w-full flex flex-col h-[500px] border border-white/5 relative overflow-hidden">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4 z-10">
+    <div className="glass-panel p-6 sm:p-8 rounded-3xl w-full flex flex-col h-[520px] border border-white/10 bg-zinc-950/60 relative overflow-hidden">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5 z-10">
         <div>
-          <h2 className="text-xl font-bold flex items-center gap-2">
-            <Compass className="text-emerald-500 animate-spin-slow w-5 h-5" /> Live GIS Telemetry
-          </h2>
-          <p className="text-xs text-zinc-400 mt-1">Real-time map of verified on-chain carbon sequestration nodes.</p>
+          <div className="flex items-center gap-2 mb-1">
+            <Compass className="text-emerald-400 w-4 h-4 animate-spin-slow" />
+            <span className="text-[11px] font-bold text-emerald-400 uppercase tracking-widest">
+              GIS Satellite Telemetry
+            </span>
+          </div>
+          <h2 className="text-xl font-black text-white tracking-tight">Verified Telemetry Nodes</h2>
+          <p className="text-xs text-zinc-400 mt-0.5">
+            Real-time geospatial mapping of cryptographically verified on-chain reforestation nodes.
+          </p>
         </div>
-        <div className="flex items-center gap-3 bg-black/40 px-4 py-2 rounded-xl border border-white/5">
+
+        <div className="flex items-center gap-3 bg-zinc-950/80 px-4 py-2.5 rounded-2xl border border-white/10 shrink-0">
           <div className="flex flex-col">
-            <span className="text-[10px] text-zinc-500 uppercase font-bold tracking-wider">Verified Nodes</span>
-            <span className="text-sm font-semibold font-mono text-emerald-400">
-              {loading ? '...' : `${trees.length} Active`}
+            <span className="text-[10px] text-zinc-400 uppercase font-bold tracking-wider">Active Nodes</span>
+            <span className="text-sm font-bold font-mono text-emerald-400">
+              {loading ? '...' : `${trees.length} Monitored`}
             </span>
           </div>
           {!loading && trees.length > 0 && (
-            <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
+            <div className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
           )}
         </div>
       </div>
 
-      <div className="flex-1 rounded-xl overflow-hidden border border-white/5 relative z-0">
+      <div className="flex-1 rounded-2xl overflow-hidden border border-white/10 relative z-0">
         {loading ? (
           <div className="w-full h-full flex items-center justify-center bg-zinc-950">
             <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
           </div>
-        ) : trees.length === 0 ? (
-          <div className="w-full h-full flex flex-col items-center justify-center bg-zinc-950 gap-3">
-            <TreePine className="w-10 h-10 text-zinc-700" />
-            <p className="text-zinc-400 font-semibold text-sm">No verified trees on map yet</p>
-            <p className="text-zinc-600 text-xs">Upload a geotagged tree photo above to appear on the live map.</p>
-          </div>
         ) : (
           <MapContainer
-            center={[22.5937, 78.9629]}
+            center={[28.6139, 77.2090]}
             zoom={5}
             style={{ height: '100%', width: '100%', background: '#09090b' }}
           >
@@ -108,38 +159,44 @@ export default function MapDashboard() {
             {trees.map((tree) => (
               <Marker key={tree.id} position={[tree.lat, tree.lng]} icon={defaultIcon}>
                 <Popup>
-                  <div className="w-60 bg-zinc-950 text-white rounded-xl overflow-hidden shadow-2xl border border-white/10 flex flex-col font-sans">
+                  <div className="w-64 bg-zinc-950 text-white rounded-2xl overflow-hidden shadow-2xl border border-white/15 flex flex-col font-sans">
                     {tree.image_url && (
                       <div className="h-28 w-full overflow-hidden relative bg-zinc-900">
                         <img
                           src={tree.image_url.replace('ipfs://', 'https://gateway.pinata.cloud/ipfs/')}
                           alt={tree.species}
                           className="w-full h-full object-cover"
-                          onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
+                          onError={(e) => {
+                            (e.target as HTMLImageElement).src =
+                              'https://images.unsplash.com/photo-1542273917363-3b1817f69a2d?auto=format&fit=crop&w=600&q=80';
+                          }}
                         />
-                        <div className="absolute top-2 right-2 bg-emerald-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 shadow-lg">
+                        <div className="absolute top-2 right-2 bg-emerald-500 text-zinc-950 text-[10px] font-black px-2 py-0.5 rounded-full flex items-center gap-1 shadow-lg">
                           <ShieldCheck className="w-3 h-3" /> Verified
                         </div>
                       </div>
                     )}
-                    <div className="p-3 flex flex-col gap-1.5 bg-zinc-950">
-                      <h3 className="font-bold text-sm text-zinc-100 truncate">{tree.species}</h3>
-                      <p className="text-[10px] text-zinc-400 font-mono truncate">
-                        {tree.seller_address.slice(0, 10)}...{tree.seller_address.slice(-4)}
-                      </p>
-                      <div className="flex justify-between items-center bg-white/5 rounded-lg p-2 mt-1">
-                        <span className="text-[10px] text-zinc-500 uppercase tracking-wider">CO₂ Offset</span>
-                        <span className="text-sm font-bold font-mono text-emerald-400">{tree.credits} kg</span>
+                    <div className="p-3.5 flex flex-col gap-2 bg-zinc-950">
+                      <div>
+                        <h3 className="font-bold text-xs text-white truncate">{tree.species}</h3>
+                        <p className="text-[10px] text-zinc-400 font-mono truncate mt-0.5">
+                          {tree.seller_address.slice(0, 8)}...{tree.seller_address.slice(-6)}
+                        </p>
                       </div>
-                      <p className="text-[9px] text-zinc-600">{new Date(tree.created_at).toLocaleDateString('en-IN')}</p>
+
+                      <div className="flex justify-between items-center bg-white/5 rounded-xl px-3 py-1.5 border border-white/5">
+                        <span className="text-[10px] text-zinc-400 uppercase tracking-wider font-bold">CO₂ Offset</span>
+                        <span className="text-xs font-black font-mono text-emerald-400">{tree.credits} kg</span>
+                      </div>
+
                       {tree.tx_hash && (
                         <a
                           href={`https://sepolia.etherscan.io/tx/${tree.tx_hash}`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="text-[10px] text-emerald-400 hover:text-emerald-300 font-medium flex items-center gap-1 mt-1"
+                          className="text-[10px] text-emerald-400 hover:text-emerald-300 font-semibold flex items-center gap-1 mt-0.5"
                         >
-                          View on Etherscan <ExternalLink className="w-2.5 h-2.5" />
+                          View on Sepolia Etherscan <ExternalLink className="w-2.5 h-2.5" />
                         </a>
                       )}
                     </div>

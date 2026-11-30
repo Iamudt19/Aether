@@ -1,38 +1,22 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { supabase, signInWithGoogle, signOut } from '../lib/supabaseClient';
-import { LogIn, LogOut, User, Loader2 } from 'lucide-react';
+import React, { useState } from 'react';
+import { useAuth } from '@/context/AuthContext';
+import { LogIn, LogOut, User, Loader2, Sparkles, ChevronDown } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import Link from 'next/link';
 
 export default function UserAuthButton() {
-  const [session, setSession] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const { user, loading, signOut, signInWithGoogle, signInAsDemoUser } = useAuth();
   const [dropdownOpen, setDropdownOpen] = useState(false);
 
-  useEffect(() => {
-    // Get initial session
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      setLoading(false);
-    });
-
-    // Listen to changes
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session);
-      setLoading(false);
-    });
-
-    return () => {
-      subscription.unsubscribe();
-    };
-  }, []);
-
   if (loading) {
-    return <Loader2 className="w-5 h-5 animate-spin text-zinc-500" />;
+    return (
+      <div className="flex items-center justify-center p-2 rounded-xl bg-white/5 border border-white/10">
+        <Loader2 className="w-4 h-4 animate-spin text-zinc-400" />
+      </div>
+    );
   }
-
-  const user = session?.user;
 
   return (
     <div className="relative flex items-center">
@@ -41,7 +25,7 @@ export default function UserAuthButton() {
           <div className="relative">
             <motion.button
               onClick={() => setDropdownOpen(!dropdownOpen)}
-              className="flex items-center gap-2 p-1.5 pr-3 rounded-full bg-white/5 border border-white/10 hover:bg-white/10 transition-all cursor-pointer"
+              className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/5 border border-white/15 hover:bg-white/10 hover:border-emerald-500/40 transition-all cursor-pointer group"
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
@@ -50,17 +34,18 @@ export default function UserAuthButton() {
                 <img
                   src={user.user_metadata.avatar_url}
                   alt={user.user_metadata.full_name || 'User'}
-                  className="w-7 h-7 rounded-full border border-white/30"
+                  className="w-5 h-5 rounded-full border border-white/20 object-cover"
                   referrerPolicy="no-referrer"
                 />
               ) : (
-                <div className="w-7 h-7 rounded-full bg-white/20 flex items-center justify-center border border-white/30">
-                  <User className="w-4 h-4 text-white" />
+                <div className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center border border-emerald-500/30 text-[10px] font-bold">
+                  {user.email?.charAt(0).toUpperCase() || 'U'}
                 </div>
               )}
-              <span className="text-xs font-medium text-zinc-300 hidden md:block">
-                {user.user_metadata?.full_name?.split(' ')[0] || 'Account'}
+              <span className="text-xs font-semibold text-zinc-200 hidden sm:block max-w-[100px] truncate">
+                {user.user_metadata?.full_name?.split(' ')[0] || user.email.split('@')[0]}
               </span>
+              <ChevronDown className="w-3 h-3 text-zinc-400 group-hover:text-white transition-colors" />
             </motion.button>
 
             {/* Dropdown Menu */}
@@ -68,25 +53,34 @@ export default function UserAuthButton() {
               <>
                 <div className="fixed inset-0 z-40 cursor-default" onClick={() => setDropdownOpen(false)} />
                 <motion.div
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 10 }}
-                  className="absolute right-0 mt-2 w-48 rounded-xl bg-zinc-950/95 border border-white/10 p-2 shadow-2xl backdrop-blur-xl z-50 flex flex-col gap-1"
+                  initial={{ opacity: 0, y: 8, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 8, scale: 0.98 }}
+                  className="absolute right-0 mt-2 w-56 rounded-2xl bg-zinc-950/95 border border-white/15 p-2 shadow-2xl backdrop-blur-2xl z-50 flex flex-col gap-1"
                 >
-                  <div className="px-3 py-2 border-b border-white/5 flex flex-col">
-                    <span className="text-xs font-semibold text-zinc-200 truncate">
+                  <div className="px-3 py-2.5 border-b border-white/10 flex flex-col">
+                    <span className="text-xs font-bold text-white truncate">
                       {user.user_metadata?.full_name || 'Aether Member'}
                     </span>
-                    <span className="text-[10px] text-zinc-500 truncate">
+                    <span className="text-[11px] text-zinc-400 truncate mt-0.5">
                       {user.email}
                     </span>
                   </div>
+
+                  <Link
+                    href="/buyer"
+                    onClick={() => setDropdownOpen(false)}
+                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-white/10 text-zinc-200 hover:text-white transition-colors text-xs font-medium flex items-center gap-2 cursor-pointer"
+                  >
+                    <User className="w-3.5 h-3.5 text-emerald-400" /> My Offsets & Certificates
+                  </Link>
+
                   <button
                     onClick={() => {
                       setDropdownOpen(false);
                       signOut();
                     }}
-                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-white/10 text-white hover:text-white transition-colors text-xs font-medium flex items-center gap-2 cursor-pointer"
+                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-red-500/10 text-red-400 hover:text-red-300 transition-colors text-xs font-medium flex items-center gap-2 cursor-pointer"
                   >
                     <LogOut className="w-3.5 h-3.5" /> Sign Out
                   </button>
@@ -95,17 +89,14 @@ export default function UserAuthButton() {
             )}
           </div>
         ) : (
-          <motion.button
-            onClick={signInWithGoogle}
-            className="glass-btn-primary flex items-center gap-2 px-4 py-2 rounded-xl text-xs cursor-pointer"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
-          >
-            <LogIn className="w-3.5 h-3.5" /> Sign in with Google
-          </motion.button>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/login"
+              className="glass-btn px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer hover:border-emerald-500/40"
+            >
+              <LogIn className="w-3.5 h-3.5" /> Sign In
+            </Link>
+          </div>
         )}
       </AnimatePresence>
     </div>
